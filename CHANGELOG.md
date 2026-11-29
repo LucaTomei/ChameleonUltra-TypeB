@@ -3,6 +3,8 @@ All notable changes to this project will be documented in this file.
 This project uses the changelog in accordance with [keepchangelog](http://keepachangelog.com/). Please use this to write notable changes, which is not the same as git commit log...
 
 ## [unreleased][unreleased]
+ - **Fix EM410x reader** (da RfidResearchGroup/ChameleonUltra #572): dopo un intervallo Manchester non valido il decoder ora azzera anche la fase del demodulatore, non solo il frame. Prima un EM4100 valido subito dopo un disturbo veniva perso per il resto della scansione o riconosciuto come Electra. Vale anche per il nostro ricevitore LF a cattura inviluppo.
+ - **Fix FM11RF08S static-encrypted-nonce** (da RfidResearchGroup/ChameleonUltra #560): `MF1_ENC_NESTED_ACQUIRE` (2014) tratta `sector_count` come CONTEGGIO (non indice di fine) e salva i settori in ordine di acquisizione. Con `starting_sector > 0` prima tornava dati di altri settori o memoria non inizializzata. L'app usa sempre `starting_sector = 0` (comportamento invariato); il fix rende corretto l'uso parziale. Formato sul filo invariato.
 
 ## [v2.4.0-typeb.1][2026-11-25]
  - **Emulazione a 16 slot con polling su campo**: migrazione config v8→v9, i client vedono tutti i 16 slot (fix `GET_SLOT_INFO`/`GET_ENABLED_SLOTS` e dell'FDS per gli slot 8-15), `nfc_poll` che cicla gli slot abilitati quando un lettore porta il campo (stop-on-select), LED slot attivo, comandi polling/A+B reboot. Ispirato a Mazha0309 (vedi `docs/CREDITS.md`).

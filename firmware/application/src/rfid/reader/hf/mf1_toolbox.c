@@ -1205,7 +1205,12 @@ uint8_t mf1_static_encrypted_nonces_acquire(uint64_t keyKnown, uint8_t sector_co
 
     *sectors_acquired = 0;
 
-    for (uint16_t sec = starting_sector; sec < sector_count && sec < 40; sec++) {
+    // sector_count e' il NUMERO di settori da acquisire a partire da starting_sector (non un indice di
+    // fine). La risposta viene assemblata da indice 0, quindi i settori vanno salvati in ordine di
+    // acquisizione, non all'indice assoluto. (RfidResearchGroup/ChameleonUltra #560, Arteiimis.)
+    uint16_t end_sector = starting_sector + sector_count;
+    if (end_sector > 40) end_sector = 40;
+    for (uint16_t sec = starting_sector; sec < end_sector; sec++) {
         mf1_toolbox_report_healthy();
         uint16_t blockNo = (sec < 32) ? sec * 4 + 3 : 128 + (sec - 32) * 16 + 15;
 
@@ -1273,7 +1278,7 @@ uint8_t mf1_static_encrypted_nonces_acquire(uint64_t keyKnown, uint8_t sector_co
             }
         }
 
-        memcpy(sector_data[sec], &sector_nonces, sizeof(sector_nonces));
+        memcpy(sector_data[*sectors_acquired], &sector_nonces, sizeof(sector_nonces));
         (*sectors_acquired)++;
     }
 
