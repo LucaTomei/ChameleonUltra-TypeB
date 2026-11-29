@@ -362,6 +362,31 @@ static void test_reader_burst_before_reply(void) {
     CHECK(ok == 30, "reply after a burst decoded %d/30", ok);
 }
 
+/* ---- 16-slot inventory: no reply to the request unless slot 0, then one EOF-only marker per slot ---- */
+static void test_model_16_slot_round(void) {
+    uint8_t img[16 + 8 * 4 + 8];
+    static const uint8_t uid[8] = {0xE0, 0x07, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06};   /* air order ends ..06: slot 6 */
+    uint8_t blocks[8 * 4] = {0};
+    unsigned isz = iso15693_model_build_image(img, sizeof img, uid, 0x00, 0x00, 0x01, 4, 8, blocks, NULL);
+    CHECK(isz > 0 && iso15693_model_load(img, isz), "model load failed");
+    uint8_t req[8] = {0x06, 0x01, 0x00};                 /* high rate + inventory, Nb_slots flag 0 = 16 slots */
+    iso15693_append_crc(req, 3);
+    uint8_t reply[ISO15693_RESPONSE_MAX];
+    CHECK(!iso15693_model_slot_pending(), "pending before any request");
+    unsigned rl = iso15693_model_reply(req, 5, reply);
+    CHECK(rl == 0 && iso15693_model_slot_pending(), "16-slot request: no reply in slot 0, round pending (rl=%u)", rl);
+    unsigned markers = 0;
+    for (; markers < 16 && rl == 0; markers++) rl = iso15693_model_slot_marker(reply);
+    CHECK(markers == 6 && rl == 12 && !iso15693_model_slot_pending(), "replied after %u markers (len %u)", markers, rl);
+    CHECK(reply[0] == 0x00 && reply[2] == 0x06 && reply[9] == 0xE0 && hf15_check_crc(reply, rl), "inventory reply content");
+    CHECK(iso15693_model_slot_marker(reply) == 0, "a marker after the round must do nothing");
+    /* a new request ends a pending round */
+    (void)iso15693_model_reply(req, 5, reply);
+    uint8_t one[8] = {0x26, 0x01, 0x00};
+    iso15693_append_crc(one, 3);
+    CHECK(iso15693_model_reply(one, 5, reply) == 12 && !iso15693_model_slot_pending(), "1-slot inventory ends the 16-slot round");
+}
+
 int main(void) {
     test_tag_encoder_vs_flipper();
     test_reader_encoder_vs_flipper();
@@ -374,6 +399,7 @@ int main(void) {
     test_emulation_rx_dc_offset();
     test_no_fake_eof_only();
     test_reader_burst_before_reply();
+    test_model_16_slot_round();
     printf("%s: %d/%d checks passed\n", failures ? "FAILED" : "ALL CODEC TESTS PASSED", checks - failures, checks);
     return failures ? 1 : 0;
 }

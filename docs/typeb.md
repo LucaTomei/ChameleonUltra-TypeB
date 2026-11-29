@@ -191,8 +191,11 @@ Commands `2300`-`2303` (+ debug `2304`), slot tag type `2100`. Ultra only.
   subcarrier pulse 377 us after the EOF (ISO t1 + the 56.6 us unmodulated SOF lead) — one constant,
   `HFV_LOCK_RESPONSE_WAIT_CYCLES`, to tune with a scope.
 - Receive + reply run with interrupts disabled inside a radio timeslot, bounded by its deadline.
-- Known limits: 16-slot inventory answers only in slot 0 (EOF-only slot markers are not handled; the
-  Flipper and phones use 1-slot inventory); 1-out-of-256 requests longer than ~5 bytes time out;
+- 16-slot inventory: the reader's EOF-only slot markers are counted (only while a round is pending)
+  and the tag answers in its slot — host-tested, DA VALIDARE su device (Flipper and phones use the
+  1-slot inventory, which is the validated path).
+- Known limits: 1-out-of-256 requests longer than ~5 bytes time out (kept so, a longer wait would
+  lengthen the interrupts-off stretch);
   replies up to 160 bytes (bigger requests get error `0x0F`); under heavy BLE traffic the first
   request after the field appears can be missed (short idle windows) and the reader retries.
 - `HF15_EMU_DIAG` (28 bytes, layout in `app_cmd.c`): LOCKDETECT edges, requests decoded, replies

@@ -1,3 +1,7 @@
+/* NOTE: written for the first HF15_EMU_CAPTURE format (raw RC522 ADC samples fed to hf15_rx_feed).
+ * Since the emulation receives through the NFCT lock detector, the capture is a LOCKDETECT edge log
+ * (4-byte entries: 31-bit DWT-cycle delta | top bit = lock state, see nfc_hf15_radio.c): this tool
+ * does not decode that format. Kept for ADC captures of the reader-side codec work. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>

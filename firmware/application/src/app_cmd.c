@@ -3596,8 +3596,8 @@ static data_frame_tx_t *cmd_processor_hf15_emu_get(uint16_t cmd, uint16_t status
 // zero_i, zero_q (i32). With the NFCT lock-detector receiver: pauses = LOCKDETECT edges (2 per pause),
 // frames = requests decoded up to the EOF (CRC not checked), errors = symbols off the grid after a SOF,
 // late = requests left without a reply (bad CRC, not for this tag, unsupported, no time left in the
-// window); eof_only, last_error, peak, last_pause_len, zero_i/q are 0 (ADC receiver only). The app
-// reads the first 20 bytes.
+// window), eof_only = slot markers of 16-slot inventories; last_error, peak, last_pause_len,
+// zero_i/q are 0 (ADC receiver only). The app reads the first 20 bytes.
 static data_frame_tx_t *cmd_processor_hf15_emu_diag(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     (void)status; (void)length; (void)data;
     uint8_t out[32];

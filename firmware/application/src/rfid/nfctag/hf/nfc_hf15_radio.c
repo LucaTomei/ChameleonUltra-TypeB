@@ -113,6 +113,10 @@ enum {
      * nominal — tolerated by the Flipper, but readers that expect the standard timing may miss the SOF.)
      * DA VALIDARE / tune this one constant with a scope. */
     HFV_LOCK_RESPONSE_WAIT_CYCLES = 24005,
+    /* 16-slot inventory: a lone pause with no SOF partner for this long is the reader's EOF-only slot
+     * marker. 150 us: past the second SOF pause (<= 69 us) and past the longest gap inside a 1-out-of-4
+     * frame (14 periods = 132 us), and still 225 us before the reply is due. */
+    HFV_LOCK_MARKER_GUARD_CYCLES = 9600,
     HFV_LOCK_EOF_POSITION = 2,
     HFV_LOCK_MIN_FRAME_BYTES = 4,
 };
@@ -308,11 +312,12 @@ static void hfv_nfct_sense_activate(void) {
 }
 
 /* Decode one reader frame from the NFCT LOCKDETECT edges. Returns 1 with the frame (CRC bytes included)
- * in frame[0..*len_out) and the EOF falling-edge timestamp in *eof_cyc, or 0 if no frame completed
- * before the timeout / the field dropped. RAM function so the polling stays tight. The caller runs it
+ * in frame[0..*len_out) and the EOF falling-edge timestamp in *eof_cyc, 2 for an EOF-only slot marker
+ * (only if marker_ok; *eof_cyc = its pause), or 0 if no frame completed before the timeout / the field
+ * dropped. RAM function so the polling stays tight. The caller runs it
  * with IRQs disabled (see hfv_window); the timeouts and the timeslot deadline bound that stretch. */
 __attribute__((section(".data.hf15"), noinline, aligned(4))) static int
-hfv_lock_receive(uint8_t *frame, unsigned *len_out, uint32_t *eof_cyc, uint32_t deadline) {
+hfv_lock_receive(uint8_t *frame, unsigned *len_out, uint32_t *eof_cyc, uint32_t deadline, bool marker_ok) {
     uint32_t rx_start = DWT->CYCCNT;
     uint32_t last_fall = 0, sof_ref = 0;
     unsigned sym_count = 0;
@@ -401,6 +406,12 @@ hfv_lock_receive(uint8_t *frame, unsigned *len_out, uint32_t *eof_cyc, uint32_t 
             sof = false;
             last_fall = 0;
         }
+        /* Only while the model waits for its slot of a 16-slot inventory (never in a 1-slot round, so
+         * the normal path is untouched): a lone pause is the slot marker; return 2 with its timestamp. */
+        if (marker_ok && !sof && last_fall && now - last_fall > (uint32_t)HFV_LOCK_MARKER_GUARD_CYCLES) {
+            *eof_cyc = last_fall;
+            return 2;
+        }
         prev = cur;
     }
     return 0;
@@ -473,37 +484,47 @@ static void hfv_window(void) {
          * IRQ-off stretch stays bounded inside the granted slot (no SoftDevice overrun). */
         uint32_t irq = __get_PRIMASK();
         __disable_irq();
-        int r = hfv_lock_receive(frame, &flen, &eof_cyc, deadline);
-        bool replied = false, got_frame = false;
-        if (r == 1) {
-            got_frame = true;
-            /* iso15693_model_reply verifies the CRC itself and applies writes/locks before replying. */
-            unsigned rlen = iso15693_model_reply(frame, flen, hfv_reply);
+        int r = hfv_lock_receive(frame, &flen, &eof_cyc, deadline, iso15693_model_slot_pending());
+        bool replied = false, got_frame = (r == 1), marker = (r == 2);
+        if (got_frame || marker) {
+            /* iso15693_model_reply verifies the CRC itself and applies writes/locks before replying; a
+             * slot marker counts down the 16-slot round and yields the inventory reply in our slot. */
+            unsigned rlen = got_frame ? iso15693_model_reply(frame, flen, hfv_reply)
+                                      : iso15693_model_slot_marker(hfv_reply);
             if (rlen) {
                 unsigned total = hfv_prepare(hfv_reply, rlen);
                 uint32_t reply_at = eof_cyc + HFV_LOCK_RESPONSE_WAIT_CYCLES;
+                /* Never transmit after the slot: a reply prepared too late would land on the reader's
+                 * next request. (Normally the reply is ready with ~300 us to spare.) */
+                bool timely = (int32_t)(reply_at - DWT->CYCCNT) > 0;
                 uint32_t tx_cost = (reply_at - DWT->CYCCNT) +
                                    (uint32_t)total * HFV_TX_HALF_PERIODS *
                                        (HFV_TX_HALF_PERIOD_BASE_CYCLES + 1u) +
                                    HFV_WINDOW_WORK_GUARD_CYCLES;
-                if (total && (int32_t)(deadline - DWT->CYCCNT) >= (int32_t)tx_cost) {
+                if (total && timely && (int32_t)(deadline - DWT->CYCCNT) >= (int32_t)tx_cost) {
                     hfv_transmit(total, reply_at);
                     replied = true;
                 }
             }
         }
         __set_PRIMASK(irq);
-        if (!got_frame) {
+        if (!got_frame && !marker) {
             continue;
         }
-        hfv_rx.frames++;
-        /* A valid request means a real reader is present: keep the field state, light the LED, etc. */
-        if (hf15_check_crc(frame, flen)) {
-            hfv_field_known = true;
-            hfv_absence_pending = false;
+        if (got_frame) {
+            hfv_rx.frames++;
+            /* A valid request means a real reader is present: keep the field state, light the LED, etc. */
+            if (hf15_check_crc(frame, flen)) {
+                hfv_field_known = true;
+                hfv_absence_pending = false;
+            }
+        } else {
+            hfv_rx.eof_only++;      /* slot markers seen (diagnostics) */
         }
         if (!replied) {
-            hfv_late++;
+            if (got_frame) {
+                hfv_late++;
+            }
             continue;
         }
         hfv_replies++;

@@ -63,3 +63,5 @@ void iso15693_model_field_lost(void);           /* reader field gone: state back
 unsigned iso15693_model_reply(const uint8_t *frame, unsigned length, uint8_t reply[ISO15693_RESPONSE_MAX]);
 /* An EOF-only frame arrived (16-slot inventory slot marker). Returns a reply length or 0. */
 unsigned iso15693_model_slot_marker(uint8_t reply[ISO15693_RESPONSE_MAX]);
+/* True while a 16-slot inventory round is waiting for our slot (EOF-only markers still expected). */
+bool iso15693_model_slot_pending(void);

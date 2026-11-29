@@ -151,6 +151,8 @@ static int inventory_match(uint8_t flags, const uint8_t *p, unsigned prem) {
     return (int)slot;
 }
 
+bool iso15693_model_slot_pending(void) { return loaded && pending_slot > 0; }
+
 unsigned iso15693_model_slot_marker(uint8_t reply[ISO15693_RESPONSE_MAX]) {
     if (!loaded || pending_slot <= 0) return 0;
     if (--pending_slot > 0) return 0;
