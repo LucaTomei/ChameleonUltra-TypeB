@@ -147,6 +147,10 @@
 #define DATA_CMD_JABLOTRON_SCAN                 (3019)
 #define DATA_CMD_JABLOTRON_WRITE_TO_T55XX       (3020)
 #define DATA_CMD_PYRAMID_SCAN                   (3021)
+#define DATA_CMD_AWID_SCAN                      (3017)  /* AWID (FSK2a RF/50): legge una carta, risponde con payload 16 byte */
+#define DATA_CMD_AWID_WRITE_TO_T55XX            (3025)  /* clona una carta AWID su un T5577 vergine */
+#define DATA_CMD_PARADOX_SCAN                   (3026)  /* Paradox (FSK2a RF/50): legge una carta, payload 16 byte */
+#define DATA_CMD_PARADOX_WRITE_TO_T55XX         (3027)  /* clona una carta Paradox su un T5577 vergine */
 #define DATA_CMD_PCF7931_RAW_SCAN               (3022)  /* PCF7930/7931: capture raw LF edge intervals for host-side demod */
 #define DATA_CMD_T55XX_RAW_SCAN                 (3023)  /* T5577/T55x7 default-read: capture raw LF edge intervals for host-side demod */
 #define DATA_CMD_PCF7931_WRITE                  (3024)  /* PCF7930/7931: write one 128-bit block (optional 56-bit password) */
@@ -240,6 +244,10 @@
 #define DATA_CMD_JABLOTRON_SET_EMU_ID           (5010)
 #define DATA_CMD_JABLOTRON_GET_EMU_ID           (5011)
 #define DATA_CMD_IDTECK_SET_EMU_ID              (5012)
+#define DATA_CMD_AWID_SET_EMU_ID                (5014)  /* carica un payload AWID 16 byte nello slot attivo (emulazione) */
+#define DATA_CMD_AWID_GET_EMU_ID                (5015)
+#define DATA_CMD_PARADOX_SET_EMU_ID             (5016)  /* carica un payload Paradox 16 byte nello slot attivo */
+#define DATA_CMD_PARADOX_GET_EMU_ID             (5017)
 #define DATA_CMD_IDTECK_GET_EMU_ID              (5013)
 
 #define DATA_CMD_EM4X05_SCAN                    (3030)

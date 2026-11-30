@@ -63,6 +63,20 @@ extern "C" {
     T5577_PWD |                \
     (3 << T5577_MAXBLOCK_SHIFT))
 
+// AWID: FSK2a at RF/50, 3 data blocks (96-bit frame). Same cadence as HID Prox.
+#define T5577_AWID_CONFIG (   \
+    T5577_BITRATE_RF_50 |     \
+    T5577_MODULATION_FSK2a |  \
+    T5577_PWD |               \
+    (3 << T5577_MAXBLOCK_SHIFT))
+
+// Paradox: FSK2a at RF/50, 3 data blocks (96-bit frame).
+#define T5577_PARADOX_CONFIG ( \
+    T5577_BITRATE_RF_50 |      \
+    T5577_MODULATION_FSK2a |   \
+    T5577_PWD |                \
+    (3 << T5577_MAXBLOCK_SHIFT))
+
 #define T5577_IOPROX_CONFIG ( \
     T5577_BITRATE_RF_64 |      \
     T5577_MODULATION_FSK2a |   \

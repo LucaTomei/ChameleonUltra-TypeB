@@ -60,6 +60,8 @@ SRC_FILES += \
   $(PROJ_DIR)/rfid/nfctag/lf/protocols/wiegand.c \
   $(PROJ_DIR)/rfid/nfctag/lf/protocols/idteck.c \
   $(PROJ_DIR)/rfid/nfctag/lf/protocols/pyramid.c \
+  $(PROJ_DIR)/rfid/nfctag/lf/protocols/awid.c \
+  $(PROJ_DIR)/rfid/nfctag/lf/protocols/paradox.c \
   $(PROJ_DIR)/utils/dataframe.c \
   $(PROJ_DIR)/utils/battery_health.c \
   $(PROJ_DIR)/utils/delayed_reset.c \
@@ -381,6 +383,8 @@ ifeq	(${CURRENT_DEVICE_TYPE}, ${CHAMELEON_ULTRA})
     $(PROJ_DIR)/rfid/reader/lf/lf_viking_data.c \
     $(PROJ_DIR)/rfid/reader/lf/lf_jablotron_data.c \
     $(PROJ_DIR)/rfid/reader/lf/lf_pyramid_data.c \
+    $(PROJ_DIR)/rfid/reader/lf/lf_awid_data.c \
+    $(PROJ_DIR)/rfid/reader/lf/lf_paradox_data.c \
     $(PROJ_DIR)/rfid/reader/lf/lf_pcf7931_data.c \
 
   INC_FOLDERS +=\

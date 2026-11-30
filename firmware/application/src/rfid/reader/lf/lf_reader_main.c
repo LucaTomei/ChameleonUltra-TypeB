@@ -15,6 +15,8 @@
 #include "protocols/pac.h"
 #include "protocols/viking.h"
 #include "protocols/pyramid.h"
+#include "protocols/awid.h"
+#include "protocols/paradox.h"
 
 #define NRF_LOG_MODULE_NAME lf_main
 #include "nrf_log.h"
@@ -126,6 +128,26 @@ uint8_t scan_pyramid(uint8_t *data) {
 }
 
 /**
+ * Search AWID tag
+ */
+uint8_t scan_awid(uint8_t *data, uint8_t format_hint) {
+    if (awid_read(data, format_hint, g_timeout_readem_ms)) {
+        return STATUS_LF_TAG_OK;
+    }
+    return STATUS_LF_TAG_NO_FOUND;
+}
+
+/**
+ * Search Paradox tag
+ */
+uint8_t scan_paradox(uint8_t *data, uint8_t format_hint) {
+    if (paradox_read(data, format_hint, g_timeout_readem_ms)) {
+        return STATUS_LF_TAG_OK;
+    }
+    return STATUS_LF_TAG_NO_FOUND;
+}
+
+/**
  * Try reset t55XX tag passwords by enumerating old passwords.
  */
 static void try_reset_t55xx_passwd(uint32_t new_passwd, uint8_t *old_passwds, uint8_t old_passwd_count) {
@@ -188,6 +210,30 @@ uint8_t write_hidprox_to_t55xx(uint8_t format, uint32_t fc, uint64_t cn, uint32_
     };
     uint32_t blks[7] = {0x00};
     uint8_t blk_count = hidprox_t55xx_writer(&card, blks);
+    if (blk_count == 0) {
+        return STATUS_PAR_ERR;
+    }
+    return write_t55xx(blks, blk_count, new_passwd, old_passwds, old_passwd_count);
+}
+
+/**
+ * Write AWID card data to t55xx
+ */
+uint8_t write_awid_to_t55xx(uint8_t *card_data, uint8_t *new_passwd, uint8_t *old_passwds, uint8_t old_passwd_count) {
+    uint32_t blks[7] = {0x00};
+    uint8_t blk_count = awid_t55xx_writer(card_data, blks);
+    if (blk_count == 0) {
+        return STATUS_PAR_ERR;
+    }
+    return write_t55xx(blks, blk_count, new_passwd, old_passwds, old_passwd_count);
+}
+
+/**
+ * Write Paradox card data to t55xx
+ */
+uint8_t write_paradox_to_t55xx(uint8_t *card_data, uint8_t *new_passwd, uint8_t *old_passwds, uint8_t old_passwd_count) {
+    uint32_t blks[7] = {0x00};
+    uint8_t blk_count = paradox_t55xx_writer(card_data, blks);
     if (blk_count == 0) {
         return STATUS_PAR_ERR;
     }

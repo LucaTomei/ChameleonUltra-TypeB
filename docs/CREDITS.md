@@ -5,6 +5,14 @@ Questo firmware è un fork di
 
 Spunti presi da altri progetti e riadattati qui:
 
+- **LF AWID e Paradox** (`rfid/nfctag/lf/protocols/awid.*`, `paradox.*`, reader
+  `rfid/reader/lf/lf_awid_data.c`, `lf_paradox_data.c`): codec di emulazione e lettura
+  (FSK2a, RF/50) portati da **[igor-rog/ChameleonUnleashed](https://github.com/igor-rog/ChameleonUnleashed)**
+  (GPL-3.0). Adattati a questa fork: wrapper reader con generation-counter (come Pyramid),
+  `dc_block` nel demod FSK, ID comando/tipo-tag nel nostro spazio. Le intestazioni di copyright
+  originali (algoritmi Proxmark3/Flipper, GPL) restano nei file. DA VALIDARE su device con una
+  carta e un lettore AWID/Paradox reali.
+
 - **Polling a 16 slot su evento campo** (`application/src/nfc_poll.c`, cablato in
   `app_main.c` e `rfid/nfctag/hf/nfc_14a.c`): approccio ispirato al lavoro di
   **Mazha0309** sul ciclo degli slot abilitati quando un lettore porta il campo.

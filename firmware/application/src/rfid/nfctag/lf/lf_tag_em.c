@@ -16,6 +16,8 @@
 #include "protocols/jablotron.h"
 #include "protocols/pac.h"
 #include "protocols/pyramid.h"
+#include "protocols/awid.h"
+#include "protocols/paradox.h"
 #include "protocols/viking.h"
 #include "syssleep.h"
 #include "tag_emulation.h"
@@ -296,6 +298,24 @@ int lf_tag_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
         return LF_IDTECK_TAG_ID_SIZE;
     }
 
+    if (type == TAG_TYPE_AWID && buffer->length >= LF_AWID_TAG_ID_SIZE) {
+        m_tag_type = type;
+        void *codec = awid.alloc();
+        m_pwm_seq = awid.modulator(codec, buffer->buffer);
+        awid.free(codec);
+        NRF_LOG_INFO("load lf awid data finish.");
+        return LF_AWID_TAG_ID_SIZE;
+    }
+
+    if (type == TAG_TYPE_PARADOX && buffer->length >= LF_PARADOX_TAG_ID_SIZE) {
+        m_tag_type = type;
+        void *codec = paradox.alloc();
+        m_pwm_seq = paradox.modulator(codec, buffer->buffer);
+        paradox.free(codec);
+        NRF_LOG_INFO("load lf paradox data finish.");
+        return LF_PARADOX_TAG_ID_SIZE;
+    }
+
     if (type == TAG_TYPE_FARPOINTE_PYRAMID && buffer->length >= LF_PYRAMID_TAG_ID_SIZE) {
         m_tag_type = type;
         void *codec = pyramid.alloc();
@@ -466,6 +486,34 @@ bool lf_tag_idteck_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
 /** @brief Pyramid data save callback. */
 int lf_tag_pyramid_data_savecb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
     return m_tag_type == TAG_TYPE_FARPOINTE_PYRAMID ? LF_PYRAMID_TAG_ID_SIZE : 0;
+}
+
+/** @brief AWID data save callback. */
+int lf_tag_awid_data_savecb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
+    return m_tag_type == TAG_TYPE_AWID ? LF_AWID_TAG_ID_SIZE : 0;
+}
+
+/** @brief Paradox data save callback. */
+int lf_tag_paradox_data_savecb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
+    return m_tag_type == TAG_TYPE_PARADOX ? LF_PARADOX_TAG_ID_SIZE : 0;
+}
+
+/** @brief AWID default frame: 26-bit format, facility code 1, card number 100. */
+bool lf_tag_awid_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
+    uint8_t tag_id[LF_AWID_TAG_ID_SIZE] = {0};
+    if (!awid_encode_params_to_data(26, 1, 100, tag_id)) {
+        return false;
+    }
+    return lf_tag_data_factory(slot, tag_type, tag_id, sizeof(tag_id));
+}
+
+/** @brief Paradox default frame: facility code 1, card number 100. */
+bool lf_tag_paradox_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
+    uint8_t tag_id[LF_PARADOX_TAG_ID_SIZE] = {0};
+    if (!paradox_encode_params_to_data(1, 100, tag_id)) {
+        return false;
+    }
+    return lf_tag_data_factory(slot, tag_type, tag_id, sizeof(tag_id));
 }
 
 /** @brief Pyramid default frame: full 128-bit on-air frame, replayed verbatim. */
