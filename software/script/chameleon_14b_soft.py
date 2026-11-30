@@ -207,20 +207,26 @@ class SoftST25TB:
         out = {}
         pos = 0
         while pos + 3 <= len(d):
-            blk = d[pos]; flag = d[pos + 2]; pos += 3
+            blk = d[pos]
+            flag = d[pos + 2]
+            pos += 3
             if flag == 1:
-                out[blk] = bytes(d[pos:pos + 4]); pos += 4
+                out[blk] = bytes(d[pos:pos + 4])
+                pos += 4
             else:
                 if pos + 2 > len(d):
                     break
-                n = (d[pos] << 8) | d[pos + 1]; pos += 2
-                samples = d[pos:pos + n]; pos += n
+                n = (d[pos] << 8) | d[pos + 1]
+                pos += 2
+                samples = d[pos:pos + n]
+                pos += n
                 val = None                             # host-side demod fallback for this block
                 for thr in (1.5, 1.0):
                     for ch in ("Q", "I"):
                         dec = bpsk_decode(samples, ch, thr=thr)
                         if dec and crc_ok(dec) and len(dec) == 6:
-                            val = dec[:-2]; break
+                            val = dec[:-2]
+                            break
                     if val:
                         break
                 out[blk] = val
