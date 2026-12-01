@@ -436,6 +436,10 @@ class TagSpecificType(enum.IntEnum):
             return "ioProx"
         elif self == TagSpecificType.Pyramid:
             return "Farpointe/Pyramid"
+        elif self == TagSpecificType.AWID:
+            return "AWID"
+        elif self == TagSpecificType.Paradox:
+            return "Paradox"
         elif self == TagSpecificType.PAC:
             return "PAC/Stanley"
         elif self == TagSpecificType.Viking:
