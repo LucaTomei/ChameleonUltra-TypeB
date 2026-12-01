@@ -86,9 +86,14 @@ bool paradox_read(uint8_t *data, uint8_t format_hint, uint32_t timeout_ms) {
     bool       ok    = false;
 
     codec = paradox.alloc();
+    if (codec == NULL) {
+        return false;
+    }
+    if (!cb_init(&cb, PARADOX_BUFFER_SIZE, sizeof(uint16_t))) {
+        paradox.free(codec);
+        return false;
+    }
     paradox.decoder.start(codec, format_hint);
-
-    cb_init(&cb, PARADOX_BUFFER_SIZE, sizeof(uint16_t));
     init_paradox_hw();
 
     p_at = bsp_obtain_timer(0);

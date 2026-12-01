@@ -24,8 +24,11 @@ void cb_free(circular_buffer *cb) {
     }
 }
 
+// Single-producer (ADC ISR) / single-consumer (main loop): head is owned by the producer, tail by the
+// consumer, and `count` — the only field both touch — is updated with atomic read-modify-write so an
+// interrupt between a pop's read and decrement can't drop a concurrent push's increment.
 bool cb_push_back(circular_buffer *cb, const void *item) {
-    if (cb->buffer == NULL || cb->count == cb->capacity) {
+    if (cb->buffer == NULL || __atomic_load_n(&cb->count, __ATOMIC_SEQ_CST) == cb->capacity) {
         return false;
     }
     memcpy(cb->head, item, cb->sz);
@@ -33,12 +36,12 @@ bool cb_push_back(circular_buffer *cb, const void *item) {
     if (cb->head == cb->buffer_end) {
         cb->head = cb->buffer;
     }
-    cb->count++;
+    __atomic_add_fetch(&cb->count, 1, __ATOMIC_SEQ_CST);
     return true;
 }
 
 bool cb_pop_front(circular_buffer *cb, void *item) {
-    if (cb->buffer == NULL || cb->count == 0) {
+    if (cb->buffer == NULL || __atomic_load_n(&cb->count, __ATOMIC_SEQ_CST) == 0) {
         return false;
     }
     memcpy(item, cb->tail, cb->sz);
@@ -46,6 +49,6 @@ bool cb_pop_front(circular_buffer *cb, void *item) {
     if (cb->tail == cb->buffer_end) {
         cb->tail = cb->buffer;
     }
-    cb->count--;
+    __atomic_sub_fetch(&cb->count, 1, __ATOMIC_SEQ_CST);
     return true;
 }

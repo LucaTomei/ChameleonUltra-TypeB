@@ -86,9 +86,14 @@ bool awid_read(uint8_t *data, uint8_t format_hint, uint32_t timeout_ms) {
     bool       ok    = false;
 
     codec = awid.alloc();
+    if (codec == NULL) {
+        return false;
+    }
+    if (!cb_init(&cb, AWID_BUFFER_SIZE, sizeof(uint16_t))) {
+        awid.free(codec);
+        return false;
+    }
     awid.decoder.start(codec, format_hint);
-
-    cb_init(&cb, AWID_BUFFER_SIZE, sizeof(uint16_t));
     init_awid_hw();
 
     p_at = bsp_obtain_timer(0);
