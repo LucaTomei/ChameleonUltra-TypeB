@@ -347,8 +347,8 @@ class TagSpecificType(enum.IntEnum):
     HIDProx = 200
     ioProx = 201
     Pyramid = 202
-    # AWID
-    # Paradox
+    AWID = 203
+    Paradox = 204
 
     # PSK Tag-Talk-First      300
     # Indala
