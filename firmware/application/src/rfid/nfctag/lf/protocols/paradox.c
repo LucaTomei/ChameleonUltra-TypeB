@@ -141,25 +141,17 @@ static bool paradox_try_decode(const uint8_t *bits, uint16_t start, paradox_code
     uint16_t cardnum = (uint16_t)((lo >> 10) & 0xFFFF);
     uint8_t chksum = (uint8_t)((lo >> 2) & 0xFF);
 
-    // Validate: re-encode and require an exact raw match (and CRC match).
+    // Validate via the 8-bit CRC only. Do NOT require the on-air frame to byte-match our own encoder:
+    // standard Paradox frames (real cards, Flipper emulation) decode to the same fc/card/checksum but
+    // differ in trailing/padding bits, and a strict raw memcmp wrongly rejected them (confirmed on
+    // hardware with a Flipper-emulated Paradox). The preamble match + clean Manchester (errors == 0)
+    // + CRC is the same strength the AWID reader uses.
     uint8_t exp_raw[12];
     uint8_t exp_crc = paradox_get_bits(fc, cardnum, exp_raw);
     if (exp_crc != chksum) {
         return false;
     }
-    uint8_t got_raw[12];
-    for (int b = 0; b < 12; b++) {
-        uint8_t v = 0;
-        for (int j = 0; j < 8; j++) {
-            v = (uint8_t)((v << 1) | (bits[start + b * 8 + j] & 1u));
-        }
-        got_raw[b] = v;
-    }
-    if (memcmp(exp_raw, got_raw, 12) != 0) {
-        return false;
-    }
-
-    paradox_pack_data(fc, cardnum, chksum, got_raw, d->data);
+    paradox_pack_data(fc, cardnum, chksum, exp_raw, d->data);
     return true;
 }
 
