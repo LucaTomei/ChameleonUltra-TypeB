@@ -1099,19 +1099,51 @@ static data_frame_tx_t *cmd_processor_pcf7931_read(uint16_t cmd, uint16_t status
 }
 
 static data_frame_tx_t *cmd_processor_pcf7931_write(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    // PCF7931 write: request = address(1) | use_pw(1) | password(7) | block data(16).
-    // NB: la scrittura PWM carrier-accurate di Augusto (PR #575) non entra in RAM su questo fork
-    // (buffer ~36-54 KB), quindi la scrittura resta la nostra (timing DA VALIDARE su hardware);
-    // la LETTURA invece usa la sua decodifica on-device (comando 3022).
-    if (length != 25) {
+    // Program one byte in bytewise mode and verify it (read-after-write). Portato da
+    // augustozanellato PR #575. Request: block(1) | byte_addr(1) | data(1) | flags(1) |
+    // password[7] = 11 bytes. flags: PCF7931_WRITE_PWD invia la password,
+    // PCF7931_WRITE_FORCE consente il block 0 (password), PCF7931_WRITE_DEBUG tiene la cattura.
+    if (length != 1u + 1u + 1u + 1u + PCF7931_PASSWORD_LEN) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
-    uint8_t address = data[0];
-    bool use_pw = data[1] != 0;
-    const uint8_t *pw = &data[2];     // 7 bytes
-    const uint8_t *blk = &data[9];    // 16 bytes
-    bool ok = pcf7931_write_block(address, blk, use_pw, pw);
-    return data_frame_make(cmd, ok ? STATUS_LF_TAG_OK : STATUS_LF_TAG_NO_FOUND, 0, NULL);
+    uint8_t block     = data[0];
+    uint8_t byte_addr = data[1];
+    uint8_t value     = data[2];
+    uint8_t flags     = data[3];
+    const uint8_t *pwd = &data[4];
+    if (block == 0 && !(flags & PCF7931_WRITE_FORCE)) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);   // block 0 holds the password
+    }
+    pcf7931_write_result_t res;
+    status = pcf7931_write_byte(block, byte_addr, value, pwd,
+                                (flags & PCF7931_WRITE_PWD) != 0,
+                                (flags & PCF7931_WRITE_DEBUG) != 0, &res);
+    if (status != STATUS_LF_TAG_OK) {
+        return data_frame_make(cmd, status, 0, NULL);
+    }
+    struct {
+        uint8_t verified;
+        uint8_t rb_valid;
+        uint8_t rb_block[PCF7931_BLOCK_SIZE];
+        uint8_t first_rise_a[2];
+        uint8_t first_rise_b[2];
+        uint8_t rb_offset[2];
+        uint8_t pulse_at[2];
+        uint8_t tx_end[2];
+        uint8_t raw_start[2];
+    } PACKED payload;
+    payload.verified = res.verified ? 1u : 0u;
+    payload.rb_valid = res.rb_valid ? 1u : 0u;
+    memcpy(payload.rb_block, res.rb_block, PCF7931_BLOCK_SIZE);
+    #define PCF_PUT_BE16(dst, v) do { (dst)[0] = (uint8_t)((v) >> 8); (dst)[1] = (uint8_t)(v); } while (0)
+    PCF_PUT_BE16(payload.first_rise_a, res.first_rise_a);
+    PCF_PUT_BE16(payload.first_rise_b, res.first_rise_b);
+    PCF_PUT_BE16(payload.rb_offset,    res.rb_offset);
+    PCF_PUT_BE16(payload.pulse_at,     res.pulse_at);
+    PCF_PUT_BE16(payload.tx_end,       res.tx_end);
+    PCF_PUT_BE16(payload.raw_start,    res.raw_start);
+    #undef PCF_PUT_BE16
+    return data_frame_make(cmd, STATUS_LF_TAG_OK, sizeof(payload), (uint8_t *)&payload);
 }
 
 // T5577/T55x7 default-read: the tag streams its 32-bit blocks while powered. Capture

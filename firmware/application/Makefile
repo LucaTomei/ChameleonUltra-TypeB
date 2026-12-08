@@ -386,7 +386,6 @@ ifeq	(${CURRENT_DEVICE_TYPE}, ${CHAMELEON_ULTRA})
     $(PROJ_DIR)/rfid/reader/lf/lf_awid_data.c \
     $(PROJ_DIR)/rfid/reader/lf/lf_paradox_data.c \
     $(PROJ_DIR)/rfid/reader/lf/lf_pcf7931_data.c \
-    $(PROJ_DIR)/rfid/reader/lf/lf_pcf7931_write.c \
 
   INC_FOLDERS +=\
     ${PROJ_DIR}/rfid/reader/ \

@@ -29,7 +29,6 @@ bool awid_read(uint8_t *data, uint8_t format_hint, uint32_t timeout_ms);
 bool paradox_read(uint8_t *data, uint8_t format_hint, uint32_t timeout_ms);
 
 bool raw_read_to_buffer(uint8_t *data, size_t maxlen, uint32_t timeout_ms, size_t *outlen);
-bool pcf7931_write_block(uint8_t address, const uint8_t *data, bool use_pw, const uint8_t *pw);
 bool raw_read_to_buffer_decim(uint8_t *data, size_t maxlen, uint32_t timeout_ms, size_t *outlen, uint8_t decimation);
 
 

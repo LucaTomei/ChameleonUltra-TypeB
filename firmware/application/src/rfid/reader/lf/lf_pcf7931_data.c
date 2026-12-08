@@ -1,4 +1,5 @@
 #include "lf_pcf7931_data.h"
+#include "../rf_workspace.h"
 
 #include <string.h>
 
@@ -84,9 +85,12 @@ static const uint8_t PCF_TX_BIT_LENS[] = {5u, 4u, 6u};
 #define PCF_PWM_OFF           0u      /* 0% duty: driver held low, no field            */
 
 /* One buffer holds the PWM sequence of a write (one uint16 per T0) followed by
- * that session's optional debug capture, or a standalone raw capture. */
-#define PCF_BUF_WORDS         2048u    /* ridotto: su questo fork la scrittura PWM di Augusto non entra in RAM; usiamo la nostra scrittura (lf_pcf7931_write.c). La lettura on-device non usa g_buf. */
-static uint16_t g_buf[PCF_BUF_WORDS];
+ * that session's optional debug capture, or a standalone raw capture. It overlays the
+ * shared RF scratch region (rf_workspace): PCF7931 (LF) and the HF radio never run at
+ * the same time, so the ~54 KB PWM buffer costs no extra RAM on this fork. */
+#define PCF_BUF_WORDS         RF_PCF7931_WORKSPACE_WORDS
+#define PCF_BUF_BYTES         (PCF_BUF_WORDS * sizeof(uint16_t))
+#define g_buf                 ((uint16_t *)rf_pcf7931_workspace())
 
 /* Last raw capture, served by pcf7931_capture_raw(). */
 static uint8_t *g_raw_base;
@@ -343,22 +347,40 @@ static void rx_session_carrier(uint32_t ms) {
  * and listen meanwhile.  With no STOP at the end of the sequence the PWM keeps
  * generating periods with the last value, which is carrier-on, so the tail
  * needs no buffer space.  The last partial SAADC batch is never delivered once
- * the PWM stops, so the tail must cover a batch beyond what is to be heard. */
-static void rx_session_sequence(const uint16_t *seq, uint16_t len, uint32_t tail) {
+ * the PWM stops, so the tail must cover a batch beyond what is to be heard.
+ *
+ * `lead_on` plain-carrier periods are played BEFORE the stored sequence, streamed
+ * as a single repeated PWM value (not stored) so a long pre-frame carrier costs no
+ * RAM.  seq0 (the lead) and seq1 (the frame) are one gap-free complex playback, so
+ * the field is continuous and the carrier-period count — which the tag and the
+ * PWMPERIODEND-driven SAADC both follow — is unbroken from power-on. */
+static uint16_t g_pwm_on_val = PCF_PWM_ON;   /* EasyDMA source for the streamed carrier lead (must be RAM) */
+
+static void rx_session_sequence(const uint16_t *seq, uint16_t len, uint32_t lead_on, uint32_t tail) {
     rx_saadc_enable();
     nrfx_pwm_stop(&m_pwm, true);
     nrf_pwm_decoder_set(m_pwm.p_registers, NRF_PWM_LOAD_COMMON, NRF_PWM_STEP_AUTO);
 
-    nrf_pwm_sequence_t const s0 = {
+    nrf_pwm_sequence_t const s_frame = {
         .values.p_common = seq,
         .length          = len,
         .repeats         = 0,
         .end_delay       = 0,
     };
     TAG_FIELD_LED_ON();
-    nrfx_pwm_simple_playback(&m_pwm, &s0, 1, 0);
+    if (lead_on > 0) {
+        nrf_pwm_sequence_t const s_lead = {
+            .values.p_common = &g_pwm_on_val,
+            .length          = 1,
+            .repeats         = lead_on - 1u,   /* one value held for `lead_on` carrier periods */
+            .end_delay       = 0,
+        };
+        nrfx_pwm_complex_playback(&m_pwm, &s_lead, &s_frame, 1, 0);
+    } else {
+        nrfx_pwm_simple_playback(&m_pwm, &s_frame, 1, 0);
+    }
 
-    uint32_t total = (uint32_t)len + tail;
+    uint32_t total = lead_on + (uint32_t)len + tail;
     autotimer *p_at = bsp_obtain_timer(0);
     while (NO_TIMEOUT_1MS(p_at, total * 8u / 1000u + 50u) &&
             volatile_read(&g_rx.t) + PCF_SAADC_BATCH < total) {
@@ -617,7 +639,15 @@ uint8_t pcf7931_write_byte(uint8_t block, uint8_t byte_addr, uint8_t data,
     uint32_t tx_end = frame0 + n * PCF_TX_FRAME;
     uint32_t len    = tx_end + 64u;
     uint32_t tail   = PCF_TX_RB_MAX + PCF_BLOCK_T0 + PCF_SAADC_BATCH;
-    if (len > PCF_BUF_WORDS) {
+    /* The long plain-carrier run before the PMC pulse is streamed, not stored, so the
+     * buffer only holds the frame (a short carrier lead + pulse + bits + 64 T0 tail).
+     * Absolute T0 indices (pulse, tx_end, the gap positions) are unchanged — they are
+     * counted from power-on; the stored buffer begins at absolute T0 `base`, so every
+     * stored position is the absolute one minus `base`. */
+    uint32_t lead      = (pulse < PCF_TX_FRAME) ? pulse : PCF_TX_FRAME;
+    uint32_t base      = pulse - lead;         /* carrier periods streamed as plain ON   */
+    uint32_t store_len = len - base;           /* words actually rendered into g_buf      */
+    if (store_len > PCF_BUF_WORDS) {
         return STATUS_PAR_ERR;
     }
     res->pulse_at = (uint16_t)pulse;
@@ -627,24 +657,24 @@ uint8_t pcf7931_write_byte(uint8_t block, uint8_t byte_addr, uint8_t data,
         if (attempt > 0) {
             wait_ms(PCF_RESET_OFF_MS);
         }
-        seq_fill(0, len, PCF_PWM_ON);
-        seq_fill(pulse, PCF_TX_PULSE_LEN, PCF_PWM_OFF);
+        seq_fill(0, store_len, PCF_PWM_ON);
+        seq_fill(pulse - base, PCF_TX_PULSE_LEN, PCF_PWM_OFF);
         for (uint32_t i = 0; i < n; i++) {
             uint32_t at = frame0 + i * PCF_TX_FRAME + (bits[i] ? PCF_TX_BIT1_AT : PCF_TX_BIT0_AT);
-            seq_fill(at, PCF_TX_BIT_LENS[attempt], PCF_PWM_OFF);
+            seq_fill(at - base, PCF_TX_BIT_LENS[attempt], PCF_PWM_OFF);
         }
 
         /* 4. Program, listening for the read-after-write block.  In debug
          *    mode the envelope from shortly before the pulse on is kept in
          *    the unused part of the buffer. */
         if (debug) {
-            g_raw_base = (uint8_t *)&g_buf[len];
-            rx_reset(g_raw_base, sizeof(g_buf) - len * sizeof(uint16_t), pulse - PCF_TX_DEBUG_LEAD);
+            g_raw_base = (uint8_t *)&g_buf[store_len];
+            rx_reset(g_raw_base, PCF_BUF_BYTES - store_len * sizeof(uint16_t), pulse - PCF_TX_DEBUG_LEAD);
             res->raw_start = (uint16_t)(pulse - PCF_TX_DEBUG_LEAD);
         } else {
             rx_reset(NULL, 0, 0);
         }
-        rx_session_sequence(g_buf, (uint16_t)len, tail);
+        rx_session_sequence(g_buf, (uint16_t)store_len, base, tail);
         rx_finish_block();
         g_raw_len = debug ? g_rx.raw_n : 0;     /* the buffer now holds this write */
         res->first_rise_b = (uint16_t)(g_rx.have_rise ? g_rx.first_rise : 0u);
@@ -676,7 +706,7 @@ uint16_t pcf7931_capture_raw(uint8_t *out, uint16_t maxlen, uint16_t offset, uin
     if (source == PCF7931_RAW_CAPTURE && offset == 0) {
         wait_ms(PCF_RESET_OFF_MS);   /* start from a power-on reset */
         g_raw_base = (uint8_t *)g_buf;
-        rx_reset(g_raw_base, sizeof(g_buf), 0);
+        rx_reset(g_raw_base, PCF_BUF_BYTES, 0);
         rx_session_carrier(1000u);
         g_raw_len = g_rx.raw_n;
     }
