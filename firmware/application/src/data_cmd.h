@@ -151,9 +151,9 @@
 #define DATA_CMD_AWID_WRITE_TO_T55XX            (3025)  /* clona una carta AWID su un T5577 vergine */
 #define DATA_CMD_PARADOX_SCAN                   (3026)  /* Paradox (FSK2a RF/50): legge una carta, payload 16 byte */
 #define DATA_CMD_PARADOX_WRITE_TO_T55XX         (3027)  /* clona una carta Paradox su un T5577 vergine */
-#define DATA_CMD_PCF7931_RAW_SCAN               (3022)  /* PCF7930/7931: capture raw LF edge intervals for host-side demod */
+#define DATA_CMD_PCF7931_RAW_SCAN               (3022)  /* PCF7931: lettura decodificata a bordo (payload vuoto) o cattura grezza di debug ([0x01][offset BE][source]) */
 #define DATA_CMD_T55XX_RAW_SCAN                 (3023)  /* T5577/T55x7 default-read: capture raw LF edge intervals for host-side demod */
-#define DATA_CMD_PCF7931_WRITE                  (3024)  /* PCF7930/7931: write one 128-bit block (optional 56-bit password) */
+#define DATA_CMD_PCF7931_WRITE                  (3024)  /* PCF7931: scrittura di UN byte (block,byte,data,flags,pwd) con verifica in rilettura */
 #define DATA_CMD_LF_RAW_SCAN                    (3033)  /* LF generico: cattura inviluppo SAADC (timeout, maxlen, decimazione) per demod host (Indala/AWID/FDX-B/...) */
 #define DATA_CMD_EM4X05_LOGIN                   (3034)  /* EM4x05/EM4x69: prova una password (login) — per attacco a dizionario */
 

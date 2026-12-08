@@ -5,6 +5,14 @@ Questo firmware è un fork di
 
 Spunti presi da altri progetti e riadattati qui:
 
+- **Lettura PCF7931 on-device** (`rfid/reader/lf/lf_pcf7931_data.c/.h`): decoder CDP a bordo con
+  majority-vote sui cicli e numerazione dei blocchi da block 1 (RFB/RLB/RB1), portato dal PR #575 di
+  **augustozanellato** a RfidResearchGroup/ChameleonUltra (GPL-3.0). La sua scrittura PWM
+  carrier-accurate NON entra nella RAM di questo fork (buffer ~36-54 KB) e `g_buf` è stato ridotto:
+  la scrittura resta la nostra (`lf_pcf7931_write.c`, timing DA VALIDARE). Suggerimento hardware dal
+  gruppo: per una lettura/scrittura affidabile conviene **girare l'antenna** del Chameleon.
+  https://github.com/RfidResearchGroup/ChameleonUltra/pull/575
+
 - **LF AWID e Paradox** (`rfid/nfctag/lf/protocols/awid.*`, `paradox.*`, reader
   `rfid/reader/lf/lf_awid_data.c`, `lf_paradox_data.c`): codec di emulazione e lettura
   (FSK2a, RF/50) portati da **[igor-rog/ChameleonUnleashed](https://github.com/igor-rog/ChameleonUnleashed)**

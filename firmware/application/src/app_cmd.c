@@ -22,6 +22,7 @@
 #if defined(PROJECT_CHAMELEON_ULTRA)
 #include "bsp_wdt.h"
 #include "lf_reader_generic.h"
+#include "lf_pcf7931_data.h"
 #include "lf_em4x05_data.h"
 #include "rc522.h"
 #include "mf1_crapto1.h"
@@ -1061,43 +1062,47 @@ static data_frame_tx_t *cmd_processor_pac_scan(uint16_t cmd, uint16_t status, ui
 // settle antenna di 2 ms: molto meglio della cattura a fronti del comparatore per la
 // modulazione debole del PCF. Un blocco PCF (128 bit) dura ~50 ms → servono molti campioni.
 // Param opzionali (big-endian): [0..1] timeout_ms, [2..3] max campioni.
-// Frame TX max = 4096 byte. Un blocco PCF (128 bit × 64·T0 = ~65 ms) a 125 ksps sarebbe
-// ~8192 campioni: non entra. Si decima (1 su 4) così 4096 campioni coprono ~131 ms ≈ 2
-// blocchi, mantenendo ~8 campioni per simbolo 32·T0 per la demod a soglia sul host.
-#define PCF7931_RAW_LEN 4096
-#define PCF7931_RAW_DECIM 4
-#define PCF7931_RAW_TIMEOUT_MS 2000
-static data_frame_tx_t *cmd_processor_pcf7931_raw_scan(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    uint32_t timeout_ms = PCF7931_RAW_TIMEOUT_MS;
-    uint16_t maxlen = PCF7931_RAW_LEN;
-    if (length >= 2) {
-        timeout_ms = ((uint32_t)data[0] << 8) | data[1];
-    }
-    if (length >= 4) {
-        uint16_t m = ((uint16_t)data[2] << 8) | data[3];
-        if (m > 0 && m <= PCF7931_RAW_LEN) {
-            maxlen = m;
+#define PCF7931_READ_RAW        0x01    /* debug: [0x01][offset u16 BE][source] -> raw envelope chunk */
+
+#define PCF7931_WRITE_PWD       0x01    /* send the password                     */
+#define PCF7931_WRITE_FORCE     0x02    /* allow block 0                         */
+#define PCF7931_WRITE_DEBUG     0x04    /* keep an envelope capture of the write */
+
+static data_frame_tx_t *cmd_processor_pcf7931_read(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length > 0) {
+        if (length != 4 || data[0] != PCF7931_READ_RAW) {
+            return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
         }
+        static uint8_t chunk[2048];
+        uint16_t offset = ((uint16_t)data[1] << 8) | data[2];
+        uint16_t n = pcf7931_capture_raw(chunk, sizeof(chunk), offset, data[3]);
+        return data_frame_make(cmd, STATUS_LF_TAG_OK, n, chunk);
     }
-    uint8_t *outdata = malloc(maxlen);
-    if (outdata == NULL) {
-        return data_frame_make(cmd, STATUS_MEM_ERR, 0, NULL);
+    static pcf7931_data_t tag;
+    status = scan_pcf7931(&tag);
+    if (status != STATUS_LF_TAG_OK) {
+        return data_frame_make(cmd, status, 0, NULL);
     }
-    size_t outlen = 0;
-    if (!raw_read_to_buffer_decim(outdata, maxlen, timeout_ms, &outlen, PCF7931_RAW_DECIM) || outlen == 0) {
-        free(outdata);
-        return data_frame_make(cmd, STATUS_LF_TAG_NO_FOUND, 0, NULL);
-    }
-    data_frame_tx_t *frame = data_frame_make(cmd, STATUS_LF_TAG_OK, outlen, outdata);
-    free(outdata);
-    if (frame == NULL) {
-        return data_frame_make(cmd, STATUS_CREATE_RESPONSE_ERR, 0, NULL);
-    }
-    return frame;
+    struct {
+        uint8_t block_valid;
+        uint8_t mem[PCF7931_MEM_SIZE];
+        uint8_t period;
+        uint8_t flags;
+        uint8_t copies[PCF7931_BLOCK_COUNT];
+    } PACKED payload;
+    payload.block_valid = tag.block_valid;
+    memcpy(payload.mem, tag.mem, PCF7931_MEM_SIZE);
+    payload.period = tag.period;
+    payload.flags  = tag.flags;
+    memcpy(payload.copies, tag.copies, PCF7931_BLOCK_COUNT);
+    return data_frame_make(cmd, STATUS_LF_TAG_OK, sizeof(payload), (uint8_t *)&payload);
 }
 
-// PCF7930/7931 write: request = address(1) · use_pw(1) · password(7) · block data(16).
 static data_frame_tx_t *cmd_processor_pcf7931_write(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    // PCF7931 write: request = address(1) | use_pw(1) | password(7) | block data(16).
+    // NB: la scrittura PWM carrier-accurate di Augusto (PR #575) non entra in RAM su questo fork
+    // (buffer ~36-54 KB), quindi la scrittura resta la nostra (timing DA VALIDARE su hardware);
+    // la LETTURA invece usa la sua decodifica on-device (comando 3022).
     if (length != 25) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
@@ -4514,7 +4519,7 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_AWID_WRITE_TO_T55XX,          before_reader_run,           cmd_processor_awid_write_to_t55xx,           NULL                   },
     {    DATA_CMD_PARADOX_SCAN,                 before_reader_run,           cmd_processor_paradox_scan,                  NULL                   },
     {    DATA_CMD_PARADOX_WRITE_TO_T55XX,       before_reader_run,           cmd_processor_paradox_write_to_t55xx,        NULL                   },
-    {    DATA_CMD_PCF7931_RAW_SCAN,             before_reader_run,           cmd_processor_pcf7931_raw_scan,              NULL                   },
+    {    DATA_CMD_PCF7931_RAW_SCAN,             before_reader_run,           cmd_processor_pcf7931_read,                  NULL                   },
     {    DATA_CMD_PCF7931_WRITE,                before_reader_run,           cmd_processor_pcf7931_write,                 NULL                   },
     {    DATA_CMD_T55XX_RAW_SCAN,               before_reader_run,           cmd_processor_t55xx_raw_scan,                NULL                   },
     {    DATA_CMD_LF_RAW_SCAN,                  before_reader_run,           cmd_processor_lf_raw_scan,                   NULL                   },
