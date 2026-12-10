@@ -43,6 +43,7 @@ void decoder_reset(hidprox_codec *d) {
 void hidprox_decoder_start(hidprox_codec *d, uint8_t format_hint) {
     memset(d->data, 0, HIDPROX_DATA_SIZE);
     decoder_reset(d);
+    d->have_last = false;
     d->format_hint = format_hint;
 }
 
@@ -134,12 +135,25 @@ bool hidprox_decode_feed(hidprox_codec *d, bool bit) {
             return false;
         }
 
+        // Conferma a doppio frame (da RfidResearchGroup #578): una lettura richiede che questo
+        // frame sia uguale all'ultimo frame completo. Molti formati HID Prox non hanno bit di
+        // parità e un singolo bit ribaltato verrebbe letto come un'altra carta. Un frame che
+        // fallisce il check Manchester viene già scartato prima, e l'ultimo frame completo resta
+        // memorizzato, quindi se tra due frame uguali ne arriva uno sbagliato la lettura riesce.
+        if (!d->have_last || d->raw != d->last_raw) {
+            d->last_raw = d->raw;
+            d->have_last = true;
+            decoder_reset(d);
+            return false;
+        }
+
         d->state = STATE_DONE;
 
         uint8_t length = hidprox_codec_get_length(d);
         wiegand_card_t *card = unpack(d->format_hint, length, 0, d->raw);
         if (card == NULL) {
             decoder_reset(d);
+            d->have_last = false;
             return false;
         }
         d->card = card;

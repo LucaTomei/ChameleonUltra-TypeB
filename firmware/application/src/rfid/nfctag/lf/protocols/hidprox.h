@@ -20,6 +20,8 @@ typedef struct {
     uint8_t sof;
     uint64_t raw;
     uint8_t raw_length;
+    uint64_t last_raw;  // payload dell'ultimo frame completo, valido se have_last è true (conferma doppio frame, #578)
+    bool have_last;
 
     fsk_t *modem;
     hidprox_codec_state_t state;
