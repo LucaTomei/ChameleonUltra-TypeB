@@ -156,6 +156,15 @@
 #define DATA_CMD_PCF7931_WRITE                  (3024)  /* PCF7931: scrittura di UN byte (block,byte,data,flags,pwd) con verifica in rilettura */
 #define DATA_CMD_LF_RAW_SCAN                    (3033)  /* LF generico: cattura inviluppo SAADC (timeout, maxlen, decimazione) per demod host (Indala/AWID/FDX-B/...) */
 #define DATA_CMD_EM4X05_LOGIN                   (3034)  /* EM4x05/EM4x69: prova una password (login) — per attacco a dizionario */
+#define DATA_CMD_LF_T55XX_WRITE_FEATURES        (3029)  /* riporta le feature di scrittura T55xx (bit 0: password opt-in, flag byte compreso) — da RfidResearchGroup #502 */
+
+// Byte opzionale in coda ai comandi *_WRITE_TO_T55XX, dopo le old keys.
+// Se assente, il tag viene scritto SENZA password (default sicuro).
+#define T55XX_WRITE_FLAG_NO_PASSWORD            (0x01)
+#define T55XX_WRITE_FLAG_SET_PASSWORD           (0x02)
+// Bit riportati da DATA_CMD_LF_T55XX_WRITE_FEATURES.
+// Bit 0: la modalità password è opt-in e il flag byte sopra è compreso.
+#define T55XX_WRITE_FEATURE_PASSWORD_OPT_IN     (1 << 0)
 
 //
 // ******************************************************************
