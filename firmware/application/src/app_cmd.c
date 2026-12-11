@@ -24,6 +24,7 @@
 #include "lf_reader_generic.h"
 #include "lf_pcf7931_data.h"
 #include "lf_em4x05_data.h"
+#include "protocols/t55xx.h"
 #include "rc522.h"
 #include "mf1_crapto1.h"
 #include "parity.h"
@@ -1221,6 +1222,52 @@ static data_frame_tx_t *cmd_processor_t55xx_raw_scan(uint16_t cmd, uint16_t stat
         return data_frame_make(cmd, STATUS_CREATE_RESPONSE_ERR, 0, NULL);
     }
     return frame;
+}
+
+/*
+ * T55xx READ BLOCK in PASSWORD mode.
+ *
+ * Sends the password-read downlink (opcode PAGE0, 32-bit password, no lock bit, block address) and
+ * then captures the tag's streamed response as a raw SAADC envelope, exactly like the default-read
+ * raw scan. Purely additive: it reuses the existing t55xx_send_cmd downlink primitive and the shared
+ * raw-capture helper, and does not touch any existing command path. The host demodulates the samples
+ * and decides whether the password was accepted (a password-protected tag returns coherent block
+ * data only for the correct password) — this is the device side of a T55xx password dictionary attack.
+ *
+ * Request payload: [password:4 big-endian][block:1]   — 5 bytes.
+ * Response: raw SAADC envelope (same format as DATA_CMD_T55XX_RAW_SCAN), STATUS_LF_TAG_OK, or
+ *           STATUS_LF_TAG_NO_FOUND if nothing was captured, STATUS_PAR_ERR on a bad payload.
+ */
+static data_frame_tx_t *cmd_processor_t55xx_read_block_pwd(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 5) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    uint32_t passwd = ((uint32_t)data[0] << 24) | ((uint32_t)data[1] << 16) |
+                      ((uint32_t)data[2] << 8)  |  (uint32_t)data[3];
+    uint8_t block = data[4];
+    if (block > 7) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    uint16_t maxlen = T55XX_RAW_LEN;
+    uint32_t timeout_ms = T55XX_RAW_TIMEOUT_MS;
+    uint8_t *outdata = malloc(maxlen);
+    if (outdata == NULL) {
+        return data_frame_make(cmd, STATUS_MEM_ERR, 0, NULL);
+    }
+    // Password reading mode downlink: 2-bit opcode + 32-bit password + lock(0) + 3-bit address.
+    // (lock_bit = 0, data = NULL so no data field is emitted.)
+    t55xx_send_cmd(T5577_OPCODE_PAGE0, &passwd, 0, NULL, block);
+    size_t outlen = 0;
+    if (!raw_read_to_buffer_decim(outdata, maxlen, timeout_ms, &outlen, T55XX_RAW_DECIM) || outlen == 0) {
+        free(outdata);
+        return data_frame_make(cmd, STATUS_LF_TAG_NO_FOUND, 0, NULL);
+    }
+    data_frame_tx_t *frame_pwd = data_frame_make(cmd, STATUS_LF_TAG_OK, outlen, outdata);
+    free(outdata);
+    if (frame_pwd == NULL) {
+        return data_frame_make(cmd, STATUS_CREATE_RESPONSE_ERR, 0, NULL);
+    }
+    return frame_pwd;
 }
 
 // LF generico: cattura l'inviluppo SAADC e lo restituisce per la demod host (Indala, AWID,
@@ -4616,6 +4663,7 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_PCF7931_RAW_SCAN,             before_reader_run,           cmd_processor_pcf7931_read,                  NULL                   },
     {    DATA_CMD_PCF7931_WRITE,                before_reader_run,           cmd_processor_pcf7931_write,                 NULL                   },
     {    DATA_CMD_T55XX_RAW_SCAN,               before_reader_run,           cmd_processor_t55xx_raw_scan,                NULL                   },
+    {    DATA_CMD_T55XX_READ_BLOCK_PWD,         before_reader_run,           cmd_processor_t55xx_read_block_pwd,          NULL                   },
     {    DATA_CMD_LF_RAW_SCAN,                  before_reader_run,           cmd_processor_lf_raw_scan,                   NULL                   },
     {    DATA_CMD_IDTECK_WRITE_TO_T55XX,        before_reader_run,           cmd_processor_idteck_write_to_t55xx,         NULL                   },
     {    DATA_CMD_LF_T55XX_WRITE,               before_reader_run,           cmd_processor_lf_t55xx_write,                NULL                   },

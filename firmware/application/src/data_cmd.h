@@ -157,6 +157,7 @@
 #define DATA_CMD_LF_RAW_SCAN                    (3033)  /* LF generico: cattura inviluppo SAADC (timeout, maxlen, decimazione) per demod host (Indala/AWID/FDX-B/...) */
 #define DATA_CMD_EM4X05_LOGIN                   (3034)  /* EM4x05/EM4x69: prova una password (login) — per attacco a dizionario */
 #define DATA_CMD_LF_T55XX_WRITE_FEATURES        (3029)  /* riporta le feature di scrittura T55xx (bit 0: password opt-in, flag byte compreso) — da RfidResearchGroup #502 */
+#define DATA_CMD_T55XX_READ_BLOCK_PWD           (3028)  /* T5577/T55x7: legge un blocco in modalità password (invia il downlink read-con-password, poi cattura l'inviluppo raw per demod host — per attacco a dizionario password) */
 
 // Byte opzionale in coda ai comandi *_WRITE_TO_T55XX, dopo le old keys.
 // Se assente, il tag viene scritto SENZA password (default sicuro).
